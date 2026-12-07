@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#fbf8f3">
     <title>투게더 메이트 캘린더 · 웹 데모</title>
-    <link rel="stylesheet" href="./styles.css?v=group-card-spacing-20261207">
+    <link rel="stylesheet" href="./styles.css?v=friend-group-calendars-20261207">
   </head>
   <body>
     <header class="app-header">
@@ -138,36 +138,95 @@
       </section>
 
       <section id="friends-view" class="view hidden">
-        <div class="page-heading">
-          <div><p class="eyebrow">FRIENDS</p><h1>친구 관리</h1><p class="muted">데모 프로필 간 공유 일정을 확인합니다.</p></div>
+        <div class="page-heading management-month-heading">
+          <div class="month-title">
+            <strong id="friend-month-number" class="month-number">12</strong>
+            <div class="month-title-copy">
+              <span id="friend-month-english" class="month-english">DECEMBER</span>
+              <span id="friend-year-badge" class="year-badge">2026 · 친구 캘린더</span>
+            </div>
+            <span id="friend-month-illustration" class="month-illustration" aria-hidden="true">🎄</span>
+          </div>
+          <div class="month-controls">
+            <button id="friend-previous-month" class="button button-quiet" type="button">◀ 이전 달</button>
+            <button id="friend-today-button" class="button button-quiet" type="button">오늘</button>
+            <button id="friend-next-month" class="button button-quiet" type="button">다음 달 ▶</button>
+          </div>
         </div>
-        <div class="two-column">
-          <section class="card">
-            <div class="section-heading"><h2>내 친구</h2><span id="friend-count" class="count-pill">0</span></div>
-            <div id="friend-list" class="record-list"></div>
+        <div class="page-heading management-title">
+          <div><p class="eyebrow">FRIENDS</p><h1>친구 관리</h1><p class="muted">친구를 선택하면 공유된 일정이 월간 캘린더에 표시됩니다.</p></div>
+        </div>
+        <div class="calendar-layout management-calendar-layout">
+          <section class="calendar-card card" aria-label="친구 월간 캘린더">
+            <div class="weekday-row" aria-hidden="true">
+              <span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span>
+            </div>
+            <div id="friend-calendar-grid" class="calendar-grid"></div>
           </section>
-          <section class="card">
-            <p class="eyebrow">ADD FRIEND</p><h2>친구 추가</h2>
-            <form id="friend-form" class="stack-form">
-              <label>데모 사용자<select id="friend-candidate" required></select></label>
-              <button class="button button-primary" type="submit">친구로 추가</button>
-            </form>
-            <p class="muted small-note">공개 데모에는 샘플 프로필만 있습니다.</p>
-          </section>
+          <aside class="management-side-column">
+            <section class="card management-card">
+              <div class="section-heading"><h2>내 친구</h2><span id="friend-count" class="count-pill">0</span></div>
+              <div id="friend-list" class="record-list"></div>
+            </section>
+            <section class="card management-card">
+              <div class="section-heading">
+                <div><p class="eyebrow">SHARED SCHEDULES</p><h2 id="friend-calendar-heading">선택된 친구가 없습니다.</h2></div>
+              </div>
+              <p id="friend-selected-date-heading" class="muted"></p>
+              <div id="friend-calendar-events" class="day-events"></div>
+            </section>
+            <section class="card management-card">
+              <p class="eyebrow">ADD FRIEND</p><h2>친구 추가</h2>
+              <form id="friend-form" class="stack-form">
+                <label>데모 사용자<select id="friend-candidate" required></select></label>
+                <button class="button button-primary" type="submit">친구로 추가</button>
+              </form>
+              <p class="muted small-note">공개 데모에는 샘플 프로필만 있습니다.</p>
+            </section>
+          </aside>
         </div>
       </section>
 
       <section id="groups-view" class="view hidden">
-        <div class="page-heading">
-          <div><p class="eyebrow">GROUPS</p><h1>모임 관리</h1><p class="muted">모임을 만들고 친구를 초대해 함께 일정을 관리합니다.</p></div>
+        <div class="page-heading management-month-heading">
+          <div class="month-title">
+            <strong id="group-month-number" class="month-number">12</strong>
+            <div class="month-title-copy">
+              <span id="group-month-english" class="month-english">DECEMBER</span>
+              <span id="group-year-badge" class="year-badge">2026 · 모임 캘린더</span>
+            </div>
+            <span id="group-month-illustration" class="month-illustration" aria-hidden="true">🎄</span>
+          </div>
+          <div class="month-controls">
+            <button id="group-previous-month" class="button button-quiet" type="button">◀ 이전 달</button>
+            <button id="group-today-button" class="button button-quiet" type="button">오늘</button>
+            <button id="group-next-month" class="button button-quiet" type="button">다음 달 ▶</button>
+          </div>
         </div>
-        <div class="two-column group-columns">
-          <section class="card">
-            <div class="section-heading"><h2>내 모임</h2><span id="group-count" class="count-pill">0</span></div>
-            <div id="group-list" class="record-list"></div>
+        <div class="page-heading management-title">
+          <div><p class="eyebrow">GROUPS</p><h1>모임 관리</h1><p class="muted">모임을 선택하면 멤버의 공개 일정이 월간 캘린더에 표시됩니다.</p></div>
+        </div>
+        <div class="calendar-layout management-calendar-layout">
+          <section class="calendar-card card" aria-label="모임 월간 캘린더">
+            <div class="weekday-row" aria-hidden="true">
+              <span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span>
+            </div>
+            <div id="group-calendar-grid" class="calendar-grid"></div>
           </section>
-          <div class="stack-column">
-            <section class="card">
+          <aside class="management-side-column">
+            <section class="card management-card">
+              <div class="section-heading"><h2>내 모임</h2><span id="group-count" class="count-pill">0</span></div>
+              <div id="group-list" class="record-list"></div>
+            </section>
+            <section class="card management-card">
+              <div class="section-heading">
+                <div><p class="eyebrow">GROUP SCHEDULES</p><h2 id="group-calendar-heading">선택된 모임이 없습니다.</h2></div>
+              </div>
+              <p id="group-member-summary" class="muted"></p>
+              <p id="group-selected-date-heading" class="muted"></p>
+              <div id="group-calendar-events" class="day-events"></div>
+            </section>
+            <section class="card management-card">
               <p class="eyebrow">CREATE GROUP</p><h2>새 모임 만들기</h2>
               <form id="group-form" class="stack-form">
                 <label>모임명<input name="name" required maxlength="60" placeholder="예: 주말 산책 모임"></label>
@@ -175,7 +234,7 @@
                 <button class="button button-primary" type="submit">모임 만들기</button>
               </form>
             </section>
-            <section class="card">
+            <section class="card management-card">
               <p class="eyebrow">INVITE MEMBER</p><h2>친구 초대</h2>
               <form id="invite-form" class="stack-form">
                 <label>모임<select id="invite-group" required></select></label>
@@ -183,7 +242,7 @@
                 <button class="button button-secondary" type="submit">모임에 초대</button>
               </form>
             </section>
-            <section class="card">
+            <section class="card management-card">
               <p class="eyebrow">GROUP EVENT</p><h2>모임 일정 추가</h2>
               <form id="group-schedule-form" class="stack-form">
                 <label>모임<select id="event-group" required></select></label>
@@ -196,7 +255,7 @@
                 <button class="button button-primary" type="submit">모임 일정 저장</button>
               </form>
             </section>
-          </div>
+          </aside>
         </div>
       </section>
 
@@ -229,6 +288,6 @@
     </main>
 
     <footer>together mate calendar · 정적 웹 데모 · 로그인 불필요</footer>
-    <script type="module" src="./app.mjs"></script>
+    <script type="module" src="./app.mjs?v=friend-group-calendars-20261207"></script>
   </body>
 </html>

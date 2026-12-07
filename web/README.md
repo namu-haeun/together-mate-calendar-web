@@ -39,7 +39,9 @@ The workflow redeploys whenever changes are pushed to `main`.
 
 The main calendar supports independent personal, friend, and group filters.
 Personal schedules, visibility levels, group invitations, group schedules,
-date notes, and date photos are available as local demo features.
+date notes, and date photos are available as local demo features. The friends
+and groups pages include monthly calendars with selected-day schedule lists,
+preloaded with a sample friend and group.
 
 The interface follows the desktop app's scrapbook-style theme: a warm framed
 calendar board, month-specific seasonal colors and illustrations, and taped

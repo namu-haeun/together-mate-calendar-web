@@ -68,9 +68,7 @@ export function createDemoState(now = new Date()) {
     ],
     friends: [
       { ownerId: "u_me", friendId: "u_friend1", nickname: "지훈", canViewDetails: true },
-      { ownerId: "u_me", friendId: "u_friend2", nickname: "서연", canViewDetails: false },
       { ownerId: "u_friend1", friendId: "u_me", nickname: "민지", canViewDetails: true },
-      { ownerId: "u_friend2", friendId: "u_me", nickname: "민지", canViewDetails: true },
     ],
     groups: [
       {
@@ -79,14 +77,6 @@ export function createDemoState(now = new Date()) {
         description: "영화와 상영회를 함께 즐기는 모임",
         inviteCode: "FILM2026",
         color: "#e58c54",
-        memberIds: ["u_me", "u_friend1", "u_friend2"],
-      },
-      {
-        id: "g_study",
-        name: "주말 전시·카페 투어",
-        description: "전시 보고 카페에서 기록하는 모임",
-        inviteCode: "ART2026",
-        color: "#7868ce",
         memberIds: ["u_me", "u_friend1"],
       },
     ],
@@ -220,6 +210,58 @@ export function getCalendarSchedules(state, userId, mode, filters = {}) {
   );
 }
 
+export function getFriendCalendarSchedules(state, userId, friendId, month) {
+  const relation = (state.friends ?? []).find(
+    (candidate) => candidate.ownerId === userId && candidate.friendId === friendId,
+  );
+  if (!relation) return [];
+
+  const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-`;
+  const events = new Map();
+  for (const schedule of state.schedules ?? []) {
+    if (schedule.ownerId !== friendId || !schedule.date.startsWith(monthPrefix)) continue;
+    if (schedule.visibility === "private" || schedule.visibility === "group") continue;
+    if (schedule.sharedFriendIds?.length && !schedule.sharedFriendIds.includes(userId)) continue;
+
+    const isPublic = schedule.visibility === "public";
+    const displaySchedule = !isPublic && (
+      schedule.visibility === "busy" || relation.canViewDetails === false
+    )
+      ? { ...schedule, title: "바쁨", location: "", memo: "" }
+      : schedule;
+    const key = `${displaySchedule.date}|${displaySchedule.start}|${displaySchedule.title}`;
+    events.set(key, displaySchedule);
+  }
+  return [...events.values()].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start),
+  );
+}
+
+export function getGroupCalendarSchedules(state, userId, groupId, month) {
+  const group = (state.groups ?? []).find(
+    (candidate) => candidate.id === groupId && candidate.memberIds.includes(userId),
+  );
+  if (!group) return [];
+
+  const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-`;
+  const events = new Map();
+  for (const schedule of state.schedules ?? []) {
+    if (!group.memberIds.includes(schedule.ownerId) || !schedule.date.startsWith(monthPrefix)) continue;
+    if (schedule.visibility === "public") {
+      events.set(schedule.id, schedule);
+      continue;
+    }
+    if (schedule.visibility !== "group") continue;
+
+    const scheduleGroups = scheduleGroupIds(schedule);
+    if (scheduleGroups.length && !scheduleGroups.includes(groupId)) continue;
+    events.set(schedule.id, schedule);
+  }
+  return [...events.values()].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start),
+  );
+}
+
 function openPhotoDatabase() {
   return new Promise((resolve, reject) => {
     if (!("indexedDB" in globalThis)) {
@@ -273,10 +315,37 @@ let activeView = "calendar";
 let currentMonth;
 let selectedDate;
 let selectedScheduleId = null;
+let selectedFriendId = null;
+let selectedGroupId = null;
 let toastTimer;
 let renderGeneration = 0;
 const objectUrls = new Set();
 const filters = { includePersonal: true, friendIds: new Set(), groupIds: new Set() };
+
+function normalizeSavedState(saved) {
+  if (saved.currentUserId !== "u_me") return saved;
+
+  saved.friends = saved.friends.filter(
+    (relation) => !(
+      (relation.ownerId === "u_me" && relation.friendId === "u_friend2") ||
+      (relation.ownerId === "u_friend2" && relation.friendId === "u_me")
+    ),
+  );
+  saved.groups = saved.groups.filter((group) => group.id !== "g_study");
+  const sampleGroup = saved.groups.find((group) => group.id === "g_film");
+  if (sampleGroup) {
+    sampleGroup.memberIds = sampleGroup.memberIds.filter((memberId) => memberId !== "u_friend2");
+  }
+
+  const defaults = createDemoState();
+  if (!saved.friends.some((relation) => relation.ownerId === "u_me")) {
+    saved.friends.push(...defaults.friends);
+  }
+  if (!saved.groups.some((group) => group.memberIds.includes("u_me"))) {
+    saved.groups.push(defaults.groups[0]);
+  }
+  return saved;
+}
 
 function loadState() {
   try {
@@ -287,7 +356,7 @@ function loadState() {
       Array.isArray(saved.schedules) &&
       Array.isArray(saved.friends) &&
       Array.isArray(saved.groups)
-    ) return saved;
+    ) return normalizeSavedState(saved);
   } catch {
     localStorage.removeItem(STORAGE_KEY);
   }
@@ -504,6 +573,112 @@ function selectDate(date, scheduleId = null) {
   void render();
 }
 
+function renderManagementCalendar(grid, schedules) {
+  grid.replaceChildren();
+  const scheduleMap = new Map();
+  for (const schedule of schedules) {
+    const daySchedules = scheduleMap.get(schedule.date) ?? [];
+    daySchedules.push(schedule);
+    scheduleMap.set(schedule.date, daySchedules);
+  }
+
+  const first = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+  const gridStart = new Date(first);
+  gridStart.setDate(1 - first.getDay());
+  for (let index = 0; index < 42; index += 1) {
+    const date = new Date(gridStart);
+    date.setDate(gridStart.getDate() + index);
+    const dateString = dateToISO(date);
+    const cell = document.createElement("div");
+    cell.className = "date-cell";
+    if (date.getMonth() !== currentMonth.getMonth()) cell.classList.add("outside");
+    if (dateString === selectedDate) cell.classList.add("selected");
+    if (date.getDay() === 0) cell.classList.add("sunday");
+    if (date.getDay() === 6) cell.classList.add("saturday");
+
+    const selectButton = document.createElement("button");
+    selectButton.className = "date-select";
+    selectButton.type = "button";
+    selectButton.setAttribute(
+      "aria-label",
+      new Intl.DateTimeFormat("ko-KR", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      }).format(date),
+    );
+    selectButton.addEventListener("click", () => selectDate(dateString));
+    cell.append(selectButton);
+
+    const number = document.createElement("span");
+    number.className = "day-number";
+    number.textContent = String(date.getDate());
+    cell.append(number);
+
+    const eventBadges = document.createElement("div");
+    eventBadges.className = "event-badges";
+    const daySchedules = scheduleMap.get(dateString) ?? [];
+    for (const schedule of daySchedules.slice(0, 3)) {
+      const badge = document.createElement("button");
+      badge.className = "event-badge";
+      badge.type = "button";
+      badge.style.backgroundColor = schedule.color ?? CATEGORY_COLORS[schedule.category] ?? CATEGORY_COLORS.etc;
+      badge.textContent = `${schedule.start} ${schedule.title}`;
+      badge.title = schedule.title;
+      badge.addEventListener("click", (event) => {
+        event.stopPropagation();
+        selectDate(dateString, schedule.id);
+      });
+      eventBadges.append(badge);
+    }
+    if (daySchedules.length > 3) {
+      const more = document.createElement("span");
+      more.className = "event-more";
+      more.textContent = `+${daySchedules.length - 3}개 더`;
+      eventBadges.append(more);
+    }
+    cell.append(eventBadges);
+    grid.append(cell);
+  }
+}
+
+function renderManagementEvents(container, schedules, emptyMessage) {
+  container.replaceChildren();
+  const daySchedules = schedules.filter((schedule) => schedule.date === selectedDate);
+  if (!daySchedules.length) {
+    container.append(emptyState(emptyMessage));
+    return;
+  }
+
+  for (const schedule of daySchedules) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "event-row";
+    const time = document.createElement("span");
+    time.className = "event-time";
+    time.textContent = `${schedule.start}–${schedule.end}`;
+    const title = document.createElement("span");
+    title.className = "event-title";
+    title.textContent = schedule.title;
+    const source = document.createElement("span");
+    source.className = "event-source";
+    source.textContent = state.profiles.find((profile) => profile.id === schedule.ownerId)?.name ?? "";
+    row.append(time, title, source);
+    row.addEventListener("click", () => selectDate(schedule.date, schedule.id));
+    container.append(row);
+  }
+}
+
+function renderManagementMonth(view, label) {
+  const prefix = view === "friends" ? "friend" : "group";
+  const monthIndex = currentMonth.getMonth();
+  document.querySelector(`#${prefix}-month-number`).textContent = String(monthIndex + 1).padStart(2, "0");
+  document.querySelector(`#${prefix}-month-english`).textContent = MONTH_NAMES[monthIndex];
+  document.querySelector(`#${prefix}-month-illustration`).textContent = MONTH_ILLUSTRATIONS[monthIndex];
+  document.querySelector(`#${prefix}-year-badge`).textContent =
+    `${currentMonth.getFullYear()} · ${label}`;
+}
+
 function renderDayPanel() {
   const dateLabel = new Intl.DateTimeFormat("ko-KR", {
     year: "numeric",
@@ -680,6 +855,9 @@ function renderScheduleGroupPicker() {
 
 function renderFriends() {
   const relations = state.friends.filter((relation) => relation.ownerId === state.currentUserId);
+  if (!relations.some((relation) => relation.friendId === selectedFriendId)) {
+    selectedFriendId = relations[0]?.friendId ?? null;
+  }
   document.querySelector("#friend-count").textContent = String(relations.length);
   const list = document.querySelector("#friend-list");
   list.replaceChildren();
@@ -696,12 +874,20 @@ function renderFriends() {
     const actions = document.createElement("div");
     actions.className = "record-actions";
     const calendarButton = document.createElement("button");
-    calendarButton.className = "button button-quiet";
+    calendarButton.className = `button ${relation.friendId === selectedFriendId ? "button-primary" : "button-quiet"}`;
     calendarButton.type = "button";
-    calendarButton.textContent = "메인 캘린더에서 보기";
+    calendarButton.textContent = relation.friendId === selectedFriendId ? "캘린더 표시 중" : "캘린더 보기";
     calendarButton.addEventListener("click", () => {
+      selectedFriendId = relation.friendId;
+      selectedScheduleId = null;
+      void render();
+    });
+    const mainCalendarButton = document.createElement("button");
+    mainCalendarButton.className = "button button-quiet";
+    mainCalendarButton.type = "button";
+    mainCalendarButton.textContent = "메인에서 보기";
+    mainCalendarButton.addEventListener("click", () => {
       mode = "main";
-      activeView = "calendar";
       filters.friendIds.add(relation.friendId);
       showView("calendar");
       void render();
@@ -713,9 +899,9 @@ function renderFriends() {
     permissionButton.addEventListener("click", () => {
       relation.canViewDetails = !relation.canViewDetails;
       saveState();
-      renderFriends();
+      void render();
     });
-    actions.append(calendarButton, permissionButton);
+    actions.append(calendarButton, mainCalendarButton, permissionButton);
     card.append(title, detail, actions);
     list.append(card);
   }
@@ -733,10 +919,35 @@ function renderFriends() {
     select.append(option);
   }
   select.disabled = candidates.length === 0;
+  renderFriendCalendar(relations.find((relation) => relation.friendId === selectedFriendId) ?? null);
+}
+
+function renderFriendCalendar(relation) {
+  const profile = relation
+    ? state.profiles.find((candidate) => candidate.id === relation.friendId)
+    : null;
+  const name = relation?.nickname ?? profile?.name;
+  const schedules = relation
+    ? getFriendCalendarSchedules(state, state.currentUserId, relation.friendId, currentMonth)
+    : [];
+  renderManagementMonth("friends", name ? `${name} 캘린더` : "친구 없음");
+  document.querySelector("#friend-calendar-heading").textContent =
+    name ? `${name}님의 일정` : "선택된 친구가 없습니다.";
+  document.querySelector("#friend-selected-date-heading").textContent =
+    `${selectedDate} · ${name ? `${name}의 공유 일정` : "공유 일정"}`;
+  renderManagementCalendar(document.querySelector("#friend-calendar-grid"), schedules);
+  renderManagementEvents(
+    document.querySelector("#friend-calendar-events"),
+    schedules,
+    name ? "선택한 날짜에 공유 일정이 없습니다." : "친구를 추가하면 공유 일정이 여기에 표시됩니다.",
+  );
 }
 
 function renderGroups() {
   const groups = getUserGroups();
+  if (!groups.some((group) => group.id === selectedGroupId)) {
+    selectedGroupId = groups[0]?.id ?? null;
+  }
   document.querySelector("#group-count").textContent = String(groups.length);
   const list = document.querySelector("#group-list");
   list.replaceChildren();
@@ -752,11 +963,25 @@ function renderGroups() {
     meta.className = "record-meta";
     const names = group.memberIds.map((id) => state.profiles.find((profile) => profile.id === id)?.name ?? id);
     meta.textContent = `${group.memberIds.length}명 · ${names.join(", ")} · 초대코드 ${group.inviteCode}`;
-    card.append(title, description, meta);
+    const actions = document.createElement("div");
+    actions.className = "record-actions";
+    const calendarButton = document.createElement("button");
+    calendarButton.className = `button ${group.id === selectedGroupId ? "button-primary" : "button-quiet"}`;
+    calendarButton.type = "button";
+    calendarButton.textContent = group.id === selectedGroupId ? "캘린더 표시 중" : "캘린더 보기";
+    calendarButton.addEventListener("click", () => {
+      selectedGroupId = group.id;
+      selectedScheduleId = null;
+      void render();
+    });
+    actions.append(calendarButton);
+    card.append(title, description, meta, actions);
     list.append(card);
   }
   fillSelect(document.querySelector("#invite-group"), groups, "모임을 선택하세요");
   fillSelect(document.querySelector("#event-group"), groups, "모임을 선택하세요");
+  const eventDate = document.querySelector("#group-schedule-form [name=date]");
+  if (!eventDate.value) eventDate.value = selectedDate;
 
   const inviteFriend = document.querySelector("#invite-friend");
   const groupId = document.querySelector("#invite-group").value || groups[0]?.id;
@@ -772,6 +997,30 @@ function renderGroups() {
   fillSelect(inviteFriend, friendOptions, "초대할 친구가 없습니다");
   inviteFriend.disabled = friendOptions.length === 0;
   document.querySelector("#invite-form button").disabled = !groups.length || !friendOptions.length;
+  renderGroupCalendar(groups.find((group) => group.id === selectedGroupId) ?? null);
+}
+
+function renderGroupCalendar(group) {
+  const schedules = group
+    ? getGroupCalendarSchedules(state, state.currentUserId, group.id, currentMonth)
+    : [];
+  renderManagementMonth("groups", group ? `${group.name} 캘린더` : "모임 없음");
+  document.querySelector("#group-calendar-heading").textContent =
+    group ? group.name : "선택된 모임이 없습니다.";
+  const memberNames = group
+    ? group.memberIds.map((id) => state.profiles.find((profile) => profile.id === id)?.name ?? id)
+    : [];
+  document.querySelector("#group-member-summary").textContent = group
+    ? `멤버 ${group.memberIds.length}명 · ${memberNames.join(", ")}`
+    : "모임을 만들거나 가입하면 일정이 표시됩니다.";
+  document.querySelector("#group-selected-date-heading").textContent =
+    `${selectedDate} · ${group ? "모임 일정" : "일정"}`;
+  renderManagementCalendar(document.querySelector("#group-calendar-grid"), schedules);
+  renderManagementEvents(
+    document.querySelector("#group-calendar-events"),
+    schedules,
+    group ? "선택한 날짜에 모임 일정이 없습니다." : "모임을 만들면 일정이 여기에 표시됩니다.",
+  );
 }
 
 function fillSelect(select, options, placeholder) {
@@ -850,6 +1099,7 @@ async function render() {
   renderNavigation();
   renderFilters();
   renderCalendarHeading();
+  renderFriends();
   renderGroups();
   renderSettings();
   renderDayPanel();
@@ -872,6 +1122,8 @@ function init() {
   const today = dateToISO(new Date());
   selectedDate = today;
   currentMonth = new Date(new Date(`${today}T12:00:00`).getFullYear(), new Date(`${today}T12:00:00`).getMonth(), 1);
+  selectedFriendId = state.friends.find((relation) => relation.ownerId === state.currentUserId)?.friendId ?? null;
+  selectedGroupId = getUserGroups()[0]?.id ?? null;
   for (const friend of state.friends.filter((relation) => relation.ownerId === state.currentUserId)) {
     filters.friendIds.add(friend.friendId);
   }
@@ -894,18 +1146,24 @@ function init() {
     }
     for (const group of getUserGroups()) filters.groupIds.add(group.id);
     selectedScheduleId = null;
+    selectedFriendId = null;
+    selectedGroupId = null;
     persistAndRender("데모 프로필을 전환했습니다.");
   });
 
-  document.querySelector("#previous-month").addEventListener("click", () => {
-    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1);
+  const shiftMonth = (amount) => {
+    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + amount, 1);
     void render();
-  });
-  document.querySelector("#next-month").addEventListener("click", () => {
-    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
-    void render();
-  });
-  document.querySelector("#today-button").addEventListener("click", () => selectDate(dateToISO(new Date())));
+  };
+  for (const id of ["#previous-month", "#friend-previous-month", "#group-previous-month"]) {
+    document.querySelector(id).addEventListener("click", () => shiftMonth(-1));
+  }
+  for (const id of ["#next-month", "#friend-next-month", "#group-next-month"]) {
+    document.querySelector(id).addEventListener("click", () => shiftMonth(1));
+  }
+  for (const id of ["#today-button", "#friend-today-button", "#group-today-button"]) {
+    document.querySelector(id).addEventListener("click", () => selectDate(dateToISO(new Date())));
+  }
 
   document.querySelector("#schedule-visibility").addEventListener("change", renderScheduleGroupPicker);
   document.querySelector("#schedule-form").addEventListener("submit", (event) => {
@@ -996,6 +1254,7 @@ function init() {
       canViewDetails: true,
     });
     filters.friendIds.add(friendId);
+    selectedFriendId = friendId;
     persistAndRender(`${profile.name}님을 친구로 추가했습니다.`);
   });
 
@@ -1012,6 +1271,7 @@ function init() {
       color: "#7868ce",
       memberIds: [state.currentUserId],
     });
+    selectedGroupId = state.groups.at(-1).id;
     filters.groupIds.add(state.groups.at(-1).id);
     event.currentTarget.reset();
     persistAndRender("모임을 만들었습니다.");
@@ -1057,6 +1317,13 @@ function init() {
       groupIds: [group.id],
       color: group.color,
     });
+    selectedGroupId = group.id;
+    selectedDate = String(form.get("date"));
+    currentMonth = new Date(
+      new Date(`${selectedDate}T12:00:00`).getFullYear(),
+      new Date(`${selectedDate}T12:00:00`).getMonth(),
+      1,
+    );
     event.currentTarget.reset();
     persistAndRender("모임 일정을 저장했습니다.");
   });
