@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#fbf8f3">
+    <title>투게더 메이트 캘린더 · 웹 데모</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="brand" href="#" aria-label="투게더 메이트 캘린더 홈">
+        <span class="brand-mark">t</span>
+        <span>
+          <strong>together mate</strong>
+          <small>CALENDAR</small>
+        </span>
+      </a>
+      <div class="header-actions">
+        <span class="demo-badge">공개 데모 · 개인 브라우저에만 저장</span>
+        <label class="profile-control">
+          데모 프로필
+          <select id="profile-select" aria-label="데모 프로필 선택"></select>
+        </label>
+        <button id="reset-demo" class="button button-quiet" type="button">데모 초기화</button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="주요 메뉴">
+      <button class="tab active" data-view="calendar" data-mode="main" type="button">메인 캘린더</button>
+      <button class="tab" data-view="calendar" data-mode="personal" type="button">개인 캘린더</button>
+      <button class="tab" data-view="friends" type="button">친구 관리</button>
+      <button class="tab" data-view="groups" type="button">모임 관리</button>
+      <button class="tab" data-view="settings" type="button">환경 설정</button>
+    </nav>
+
+    <main>
+      <section id="calendar-view" class="view">
+        <div class="page-heading">
+          <div class="month-title">
+            <strong id="month-number" class="month-number">12</strong>
+            <div class="month-title-copy">
+              <span id="month-english" class="month-english">DECEMBER</span>
+              <span id="year-badge" class="year-badge">2026 통합</span>
+            </div>
+            <span id="month-illustration" class="month-illustration" aria-hidden="true">🎄</span>
+          </div>
+          <h1 id="calendar-heading" class="visually-hidden">함께 보는 일정</h1>
+          <div class="month-controls">
+            <button id="previous-month" class="button button-quiet" type="button">◀ 이전 달</button>
+            <button id="today-button" class="button button-quiet" type="button">오늘</button>
+            <button id="next-month" class="button button-quiet" type="button">다음 달 ▶</button>
+          </div>
+        </div>
+
+        <div id="filter-panel" class="filter-panel card">
+          <div>
+            <strong>캘린더 표시</strong>
+            <span class="muted">체크한 일정만 달력에 표시됩니다.</span>
+          </div>
+          <div id="filter-controls" class="filter-controls"></div>
+        </div>
+
+        <div class="calendar-layout">
+          <section class="calendar-card card" aria-label="월간 캘린더">
+            <div class="weekday-row" aria-hidden="true">
+              <span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span>
+            </div>
+            <div id="calendar-grid" class="calendar-grid"></div>
+          </section>
+
+          <aside class="side-column">
+            <section class="card day-card">
+              <div class="section-heading">
+                <div>
+                  <p id="day-card-eyebrow" class="eyebrow">선택 날짜 통합 일정 &amp; 사진 메모</p>
+                  <h2 id="selected-date-heading"></h2>
+                </div>
+                <span id="event-count" class="count-pill">0</span>
+              </div>
+              <div id="day-events" class="day-events"></div>
+              <div class="divider"></div>
+              <h3 id="memo-heading">날짜 메모</h3>
+              <textarea id="memo-input" rows="3" placeholder="선택한 일정 또는 날짜의 메모"></textarea>
+              <button id="save-memo" class="button button-secondary full-width" type="button">메모 저장</button>
+            </section>
+
+            <section class="card photo-card">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">일정 사진</p>
+                  <h2>첨부 사진</h2>
+                </div>
+                <label class="button button-quiet file-button">
+                  사진 추가
+                  <input id="photo-input" type="file" accept="image/*" multiple>
+                </label>
+              </div>
+              <p class="muted photo-hint">사진은 일정이 없어도 날짜에 저장됩니다.</p>
+              <div id="photo-list" class="photo-list"></div>
+            </section>
+
+            <section class="card form-card">
+              <p class="eyebrow">새 일정 등록</p>
+              <h2>일정 추가</h2>
+              <form id="schedule-form" class="stack-form">
+                <label>일정명<input name="title" required maxlength="80" placeholder="예: 전시회 관람"></label>
+                <div class="form-row">
+                  <label>날짜<input name="date" type="date" required></label>
+                  <label>분류
+                    <select name="category">
+                      <option value="personal">개인</option>
+                      <option value="culture">문화·여가</option>
+                      <option value="work">업무·학업</option>
+                      <option value="etc">기타</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-row">
+                  <label>시작<input name="start" type="time" value="10:00" required></label>
+                  <label>종료<input name="end" type="time" value="11:00" required></label>
+                </div>
+                <label>공개 범위
+                  <select name="visibility" id="schedule-visibility">
+                    <option value="private">나만 보기</option>
+                    <option value="busy">바쁨만 표시</option>
+                    <option value="friends">친구 공개</option>
+                    <option value="group">모임 공개</option>
+                  </select>
+                </label>
+                <div id="schedule-group-picker" class="choice-list hidden"></div>
+                <label>장소<input name="location" maxlength="100" placeholder="선택 입력"></label>
+                <button class="button button-primary full-width" type="submit">일정 저장</button>
+              </form>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section id="friends-view" class="view hidden">
+        <div class="page-heading">
+          <div><p class="eyebrow">FRIENDS</p><h1>친구 관리</h1><p class="muted">데모 프로필 간 공유 일정을 확인합니다.</p></div>
+        </div>
+        <div class="two-column">
+          <section class="card">
+            <div class="section-heading"><h2>내 친구</h2><span id="friend-count" class="count-pill">0</span></div>
+            <div id="friend-list" class="record-list"></div>
+          </section>
+          <section class="card">
+            <p class="eyebrow">ADD FRIEND</p><h2>친구 추가</h2>
+            <form id="friend-form" class="stack-form">
+              <label>데모 사용자<select id="friend-candidate" required></select></label>
+              <button class="button button-primary" type="submit">친구로 추가</button>
+            </form>
+            <p class="muted small-note">공개 데모에는 샘플 프로필만 있습니다.</p>
+          </section>
+        </div>
+      </section>
+
+      <section id="groups-view" class="view hidden">
+        <div class="page-heading">
+          <div><p class="eyebrow">GROUPS</p><h1>모임 관리</h1><p class="muted">모임을 만들고 친구를 초대해 함께 일정을 관리합니다.</p></div>
+        </div>
+        <div class="two-column group-columns">
+          <section class="card">
+            <div class="section-heading"><h2>내 모임</h2><span id="group-count" class="count-pill">0</span></div>
+            <div id="group-list" class="record-list"></div>
+          </section>
+          <div class="stack-column">
+            <section class="card">
+              <p class="eyebrow">CREATE GROUP</p><h2>새 모임 만들기</h2>
+              <form id="group-form" class="stack-form">
+                <label>모임명<input name="name" required maxlength="60" placeholder="예: 주말 산책 모임"></label>
+                <label>설명<input name="description" maxlength="120" placeholder="선택 입력"></label>
+                <button class="button button-primary" type="submit">모임 만들기</button>
+              </form>
+            </section>
+            <section class="card">
+              <p class="eyebrow">INVITE MEMBER</p><h2>친구 초대</h2>
+              <form id="invite-form" class="stack-form">
+                <label>모임<select id="invite-group" required></select></label>
+                <label>친구<select id="invite-friend" required></select></label>
+                <button class="button button-secondary" type="submit">모임에 초대</button>
+              </form>
+            </section>
+            <section class="card">
+              <p class="eyebrow">GROUP EVENT</p><h2>모임 일정 추가</h2>
+              <form id="group-schedule-form" class="stack-form">
+                <label>모임<select id="event-group" required></select></label>
+                <label>일정명<input name="title" required maxlength="80" placeholder="예: 주말 브런치"></label>
+                <div class="form-row">
+                  <label>날짜<input name="date" type="date" required></label>
+                  <label>시작<input name="start" type="time" value="12:00" required></label>
+                </div>
+                <label>종료<input name="end" type="time" value="13:00" required></label>
+                <button class="button button-primary" type="submit">모임 일정 저장</button>
+              </form>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings-view" class="view hidden">
+        <div class="page-heading">
+          <div><p class="eyebrow">SETTINGS</p><h1>환경 설정</h1><p class="muted">이 데모의 변경 사항은 현재 브라우저에만 저장됩니다.</p></div>
+        </div>
+        <section class="card settings-card">
+          <h2 id="settings-profile-heading">프로필 설정</h2>
+          <form id="settings-form" class="stack-form settings-form">
+            <label>기본 일정 공개 범위
+              <select id="default-visibility">
+                <option value="private">나만 보기</option>
+                <option value="busy">바쁨만 표시</option>
+                <option value="friends">친구 공개</option>
+                <option value="group">모임 공개</option>
+              </select>
+            </label>
+            <label class="toggle-row"><input id="notify-friends" type="checkbox"> 친구 일정 알림</label>
+            <label class="toggle-row"><input id="notify-groups" type="checkbox"> 모임 일정 알림</label>
+            <button class="button button-primary" type="submit">설정 저장</button>
+          </form>
+          <div class="privacy-notice">
+            <strong>공개 데모 안내</strong>
+            <p>로그인과 서버 데이터베이스가 없는 정적 사이트입니다. 일정·친구·모임 정보는 이 브라우저의 저장 공간에만 보관되며 다른 방문자와 공유되지 않습니다. 실제 개인정보는 입력하지 마세요.</p>
+          </div>
+        </section>
+      </section>
+      <p id="toast" class="toast" role="status" aria-live="polite"></p>
+    </main>
+
+    <footer>together mate calendar · 정적 웹 데모 · 로그인 불필요</footer>
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
